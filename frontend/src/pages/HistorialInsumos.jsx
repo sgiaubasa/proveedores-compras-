@@ -6,6 +6,7 @@ import { TRIMESTRES, clasificacionABC, ACCION_TIPOS, ACCION_ESTADOS } from '../u
 import { CriteriosClasif } from '../components/ClasifLeyenda'
 import AreasSelector from '../components/AreasSelector'
 import PuntajeSelector from '../components/PuntajeSelector'
+import ModalConfirmarEliminar from '../components/ModalConfirmarEliminar'
 
 const CRITERIOS = [
   { key: 'cotizacion',       label: 'Cotización',          ponderacion: 0.20 },
@@ -22,6 +23,9 @@ export default function HistorialInsumos() {
   const [loading, setLoading] = useState(true)
   const [detalle, setDetalle] = useState(null)
   const [editando, setEditando] = useState(null)
+  const [eliminando, setEliminando] = useState(null)
+  const [borrando, setBorrando] = useState(false)
+  const [errorEliminar, setErrorEliminar] = useState(null)
 
   const puedeEditar = ev => {
     if (tieneRol('admin')) return true
@@ -53,6 +57,21 @@ export default function HistorialInsumos() {
     cargar()
     if (tieneRol('admin')) api.get('/usuarios').then(r => setUsuarios(r.data))
   }, [])
+
+  const confirmarEliminar = async () => {
+    if (!eliminando) return
+    setBorrando(true)
+    setErrorEliminar(null)
+    try {
+      await api.delete(`/evaluaciones-insumo/${eliminando._id}`)
+      setEvaluaciones(prev => prev.filter(e => e._id !== eliminando._id))
+      setEliminando(null)
+    } catch (e) {
+      setErrorEliminar(e.response?.data?.error || 'Error al eliminar la evaluación')
+    } finally {
+      setBorrando(false)
+    }
+  }
 
   return (
     <div className="p-8 max-w-6xl">
@@ -144,6 +163,14 @@ export default function HistorialInsumos() {
                       {puedeEditar(ev) && (
                         <button onClick={() => setEditando(ev)} className="text-xs text-orange-600 hover:underline font-semibold">Editar</button>
                       )}
+                      {tieneRol('admin') && (
+                        <button
+                          onClick={() => { setErrorEliminar(null); setEliminando(ev) }}
+                          className="text-xs text-red-600 hover:underline font-semibold"
+                        >
+                          Eliminar
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -165,6 +192,17 @@ export default function HistorialInsumos() {
             setEvaluaciones(prev => prev.map(e => e._id === evActualizado._id ? evActualizado : e))
             setEditando(null)
           }}
+        />
+      )}
+
+      {eliminando && (
+        <ModalConfirmarEliminar
+          titulo="¿Eliminar evaluación de insumo?"
+          detalle={`${eliminando.proveedorNombre}${eliminando.descripcionInsumo ? ` — ${eliminando.descripcionInsumo}` : ''} · ${eliminando.trimestre} ${eliminando.anio}`}
+          error={errorEliminar}
+          eliminando={borrando}
+          onCancelar={() => { if (!borrando) setEliminando(null) }}
+          onConfirmar={confirmarEliminar}
         />
       )}
     </div>
