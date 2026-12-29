@@ -6,6 +6,7 @@ import { TRIM_LABELS, TRIMESTRES, clasificacionABC, ACCION_TIPOS, ACCION_ESTADOS
 import { CriteriosClasif } from '../components/ClasifLeyenda'
 import AreasSelector from '../components/AreasSelector'
 import PuntajeSelector from '../components/PuntajeSelector'
+import ModalConfirmarEliminar from '../components/ModalConfirmarEliminar'
 
 export default function Historial() {
   const { tieneRol, usuario } = useAuth()
@@ -16,6 +17,9 @@ export default function Historial() {
   const [detalle, setDetalle] = useState(null)
   const [resumen, setResumen] = useState(null)
   const [editando, setEditando] = useState(null)   // evaluación en edición
+  const [eliminando, setEliminando] = useState(null)
+  const [borrando, setBorrando] = useState(false)
+  const [errorEliminar, setErrorEliminar] = useState(null)
 
   // Devuelve true si el usuario tiene permiso explícito sobre la ET de esta evaluación
   const tieneEtPermitida = ev => {
@@ -67,6 +71,21 @@ export default function Historial() {
     const r = await api.get(`/evaluaciones/resumen-anual/${etId}/${anio}`)
     const et = ets.find(e => e._id === etId)
     setResumen({ ...r.data, etNombre: et?.nombre, etCodigo: et?.codigo })
+  }
+
+  const confirmarEliminar = async () => {
+    if (!eliminando) return
+    setBorrando(true)
+    setErrorEliminar(null)
+    try {
+      await api.delete(`/evaluaciones/${eliminando._id}`)
+      setEvaluaciones(prev => prev.filter(e => e._id !== eliminando._id))
+      setEliminando(null)
+    } catch (e) {
+      setErrorEliminar(e.response?.data?.error || 'Error al eliminar la evaluación')
+    } finally {
+      setBorrando(false)
+    }
   }
 
   return (
@@ -170,6 +189,14 @@ export default function Historial() {
                       {puedeEditar(ev) && (
                         <button onClick={() => setEditando(ev)} className="text-xs text-orange-600 hover:underline font-semibold">Editar</button>
                       )}
+                      {tieneRol('admin') && (
+                        <button
+                          onClick={() => { setErrorEliminar(null); setEliminando(ev) }}
+                          className="text-xs text-red-600 hover:underline font-semibold"
+                        >
+                          Eliminar
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -195,6 +222,18 @@ export default function Historial() {
             setEvaluaciones(prev => prev.map(e => e._id === evActualizado._id ? evActualizado : e))
             setEditando(null)
           }}
+        />
+      )}
+
+      {/* Modal confirmar eliminación (solo admin) */}
+      {eliminando && (
+        <ModalConfirmarEliminar
+          titulo="¿Eliminar evaluación de servicio?"
+          detalle={`${eliminando.etId?.codigo || 'ET'}${eliminando.etId?.nombre ? ` — ${eliminando.etId.nombre}` : ''} · ${eliminando.trimestre} ${eliminando.anio}`}
+          error={errorEliminar}
+          eliminando={borrando}
+          onCancelar={() => { if (!borrando) setEliminando(null) }}
+          onConfirmar={confirmarEliminar}
         />
       )}
 
